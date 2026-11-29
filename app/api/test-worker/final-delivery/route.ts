@@ -3,6 +3,7 @@ import { get, put, del } from '@vercel/blob';
 import { NextRequest, NextResponse } from 'next/server';
 import { Pool, type PoolClient } from 'pg';
 import { RESUME_HOST, RESUME_PROJECT, RESUME_XLSX_BASE64 } from '../../../../lib/isolated-delivery-fixtures';
+import { FIXED_PREVIEW_ALIAS } from '../../../../lib/isolated-preview-alias';
 import { claimPaidJob } from '../../../../lib/paid-job-claim';
 import { persistedDeliveryArtifact, XLSX_TYPE } from '../../../../lib/persisted-delivery-artifact';
 import { TEST_RECIPIENT, syntheticInvoicePdf } from '../../../../lib/preview-order-fixture';
@@ -28,10 +29,11 @@ const reply = (status: number, data: Record<string, unknown>) => NextResponse.js
 
 function deny(request: NextRequest) {
   const env = process.env;
+  const host = new URL(request.url).hostname;
   if (Date.now() >= deadline || !isIsolatedPreview(env) ||
       env.VERCEL_PROJECT_ID !== RESUME_PROJECT ||
       env.VERCEL_GIT_COMMIT_REF !== 'diagnostics/pr20-final-shopify-reversal' ||
-      !env.VERCEL_URL || new URL(request.url).hostname !== env.VERCEL_URL ||
+      !env.VERCEL_URL || (host !== env.VERCEL_URL && host !== FIXED_PREVIEW_ALIAS) ||
       !isAllowedTestRecipient(TEST_RECIPIENT, env.TIMEEASE_TEST_ALLOWED_RECIPIENT)) {
     return reply(404, { error: 'ISOLATED_ACCEPTANCE_CLOSED' });
   }
