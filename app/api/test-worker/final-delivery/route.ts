@@ -16,7 +16,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const fixtures = {
-  delivery: { id: '186cb98b-aead-4da6-bfd9-c7531fc62204', order: '900000002611291' },
+  delivery: { id: '610172eb-5e49-4a3f-bd01-7e12e25059ec', order: '900000002611303' },
   failure: { id: '7e815348-157b-4010-bdef-217177143301', order: '900000002611292' },
 } as const;
 const shop = 'timeease-final-acceptance.example.invalid';
