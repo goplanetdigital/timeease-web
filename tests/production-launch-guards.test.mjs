@@ -71,3 +71,17 @@ test('production launch stays blocked without live webhook and worker proof',()=
  for(const name of names)assert.equal(ready.includes(name),true);
  assert.equal(ready.length===0,false);
 });
+
+test('Production Worker scopes discovery and direct order operations to the configured Shopify shop',()=>{
+ const db={};
+ vm.runInNewContext(compile('lib/production-database.ts'),{exports:db,require:()=>({})});
+ assert.equal(db.productionShopifyShop({SHOPIFY_SHOP_DOMAIN:'live-store.myshopify.com'}),'live-store.myshopify.com');
+ assert.throws(()=>db.productionShopifyShop({}),/SHOP_DOMAIN_NOT_CONFIGURED/);
+ assert.throws(()=>db.productionShopifyShop({SHOPIFY_SHOP_DOMAIN:'preview.invalid'}),/SHOP_DOMAIN_NOT_CONFIGURED/);
+ assert.match(db.PRODUCTION_SHOPIFY_ORDER_SCOPE,/shopify_shop_domain=\$2/);
+ for(const key of ['shopify_order_id','variant_id'])assert.ok(db.PRODUCTION_SHOPIFY_ORDER_SCOPE.includes(key+" ~ '^[1-9][0-9]*$'"));
+ const pending=readFileSync('app/api/worker/pending/route.ts','utf8');
+ const direct=readFileSync('lib/production-database.ts','utf8');
+ assert.equal(pending.split('${PRODUCTION_SHOPIFY_ORDER_SCOPE}').length-1,3);
+ assert.ok(direct.includes('WHERE o.intake_id=$1 AND ${PRODUCTION_SHOPIFY_ORDER_SCOPE}'));
+});

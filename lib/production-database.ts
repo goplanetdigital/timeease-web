@@ -59,9 +59,19 @@ export async function lockPayment(shop:string,orderId:string,client:TransactionC
 export async function paymentHeld(shop:string,orderId:string,client:TransactionClient):Promise<boolean>{
  return (await client.query('SELECT 1 FROM public.timeease_payment_holds WHERE shop_domain=$1 AND shopify_order_id=$2',[shop,orderId])).rowCount!==0;
 }
+// Worker discovery and per-order actions must agree on the live Shopify identity.
+export const PRODUCTION_SHOPIFY_ORDER_SCOPE = `o.shopify_shop_domain=$2
+ AND o.shopify_order_id ~ '^[1-9][0-9]*$' AND o.variant_id ~ '^[1-9][0-9]*$'`;
+export function productionShopifyShop(env:NodeJS.ProcessEnv=process.env):string{
+ const shop=env.SHOPIFY_SHOP_DOMAIN;
+ if(!shop||!(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/).test(shop))throw Error('SHOP_DOMAIN_NOT_CONFIGURED');
+ return shop;
+}
+
 export async function withProductionOrder<T>(id:string,fn:(client:TransactionClient,held:boolean)=>Promise<T>):Promise<T>{
  return productionTransaction('worker',async client=>{
-  const row=(await client.query('SELECT shopify_shop_domain,shopify_order_id FROM public.timeease_v2_orders WHERE intake_id=$1',[id])).rows[0];
+  const row=(await client.query(`SELECT o.shopify_shop_domain,o.shopify_order_id FROM public.timeease_v2_orders o
+   WHERE o.intake_id=$1 AND ${PRODUCTION_SHOPIFY_ORDER_SCOPE}`,[id,productionShopifyShop()])).rows[0];
   if(!row)throw Error('ORDER_NOT_FOUND');await lockPayment(row.shopify_shop_domain,row.shopify_order_id,client);
   await client.query('SELECT intake_id FROM public.timeease_v2_orders WHERE intake_id=$1 FOR UPDATE',[id]);
   return fn(client,await paymentHeld(row.shopify_shop_domain,row.shopify_order_id,client));

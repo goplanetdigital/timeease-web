@@ -1,4 +1,4 @@
-import {verifyProductionPool} from "../../../../lib/production-database";
+import {PRODUCTION_SHOPIFY_ORDER_SCOPE,productionShopifyShop,verifyProductionPool} from "../../../../lib/production-database";
 import {productionReleaseBound,acceptingProductionWork,productionSendEnabled} from "../../../../lib/production-release";
 import {createHash,timingSafeEqual} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
@@ -32,17 +32,24 @@ export async function GET(req:NextRequest){
    message==="WORKER_DATABASE_PASSWORD_MISSING"?message:"WORKER_DATABASE_ROLE_FORBIDDEN"},503);
  }
  try{
+  const scopeArgs=[Number(limitRaw),productionShopifyShop()];
   pool??=new Pool({connectionString,max:3,connectionTimeoutMillis:5000});
   await verifyProductionPool(pool);
   const result=await pool.query<{intake_id:string}>(
-   "SELECT intake_id FROM timeease_v2_orders WHERE status='PAID' AND source_manifest_path = 'intake-v2/' || intake_id::text || '/manifest.json' ORDER BY created_at ASC LIMIT $1",
-   [Number(limitRaw)]);
+   `SELECT o.intake_id FROM public.timeease_v2_orders o WHERE o.status='PAID'
+    AND ${PRODUCTION_SHOPIFY_ORDER_SCOPE}
+    AND o.source_manifest_path='intake-v2/'||o.intake_id::text||'/manifest.json'
+    AND NOT EXISTS(SELECT 1 FROM public.timeease_payment_holds h WHERE h.shop_domain=o.shopify_shop_domain AND h.shopify_order_id=o.shopify_order_id)
+    ORDER BY o.created_at LIMIT $1`,scopeArgs);
   const deliveries=await pool.query<{intake_id:string}>(`SELECT b.intake_id FROM public.timeease_fulfillment_outbox b
    JOIN public.timeease_v2_orders o USING(intake_id) WHERE b.status='PENDING' AND o.status='PROCESSING'
+   AND ${PRODUCTION_SHOPIFY_ORDER_SCOPE}
    AND NOT EXISTS(SELECT 1 FROM public.timeease_payment_holds h WHERE h.shop_domain=o.shopify_shop_domain AND h.shopify_order_id=o.shopify_order_id)
-   ORDER BY b.created_at LIMIT $1`,[Number(limitRaw)]);
-  const recovery=await pool.query<{intake_id:string}>(`SELECT intake_id FROM public.timeease_fulfillment_outbox
-   WHERE status='PROCESSING' AND lease_until<=now() ORDER BY lease_until LIMIT $1`,[Number(limitRaw)]);
+   ORDER BY b.created_at LIMIT $1`,scopeArgs);
+  const recovery=await pool.query<{intake_id:string}>(`SELECT b.intake_id FROM public.timeease_fulfillment_outbox b
+   JOIN public.timeease_v2_orders o USING(intake_id)
+   WHERE b.status='PROCESSING' AND b.lease_until<=now() AND ${PRODUCTION_SHOPIFY_ORDER_SCOPE}
+   ORDER BY b.lease_until LIMIT $1`,scopeArgs);
   return respond({intakeIds:acceptingProductionWork()?result.rows.map(row=>row.intake_id):[],intakeId:acceptingProductionWork()?result.rows[0]?.intake_id??null:null,
    deliveryIntakeIds:productionSendEnabled()?deliveries.rows.map(row=>row.intake_id):[],recoveryIntakeIds:recovery.rows.map(row=>row.intake_id)},200);
  }catch(error){
