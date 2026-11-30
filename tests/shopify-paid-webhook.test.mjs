@@ -118,3 +118,20 @@ test('worker database connections reject administrator roles before opening a po
  const result=await pending.GET({url:'https://example.test/api/worker/pending',headers:{get:name=>name.toLowerCase()==='authorization'?`Bearer ${secret}`:null}});
  assert.equal(result.status,503);assert.equal(result.data.error,'PRODUCTION_RELEASE_CLOSED');assert.equal(pools,0);
 });
+
+test('signed unbound storefront payment is acknowledged without V2 storage or fulfillment',async()=>{
+ const app=harness();
+ const data=JSON.parse(order());
+ delete data.note_attributes;
+ const raw=JSON.stringify(data);
+ const result=await app.route.POST(request(raw,sign(raw)));
+ assert.equal(result.status,200);
+ assert.equal(result.data.status,'IGNORED_LEGACY_ORDER');
+ assert.equal(result.data.send,false);
+ assert.equal(app.intakeReads,0);
+ assert.equal(app.pools,0);
+ const corrupted=JSON.stringify({...data,note_attributes:[{name:'_timeease_checkout_binding',value:'invalid'}]});
+ const bad=await app.route.POST(request(corrupted,sign(corrupted)));
+ assert.equal(bad.status,422);
+ assert.equal(app.pools,0);
+});

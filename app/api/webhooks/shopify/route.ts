@@ -61,6 +61,11 @@ export async function POST(req:NextRequest){
    return NextResponse.json({status,send:false},{headers:{"Cache-Control":"no-store"}});
   }catch{return NextResponse.json({error:"PAYMENT_HOLD_UNAVAILABLE"},{status:503});}
  }
+ const attrs=(order as {note_attributes?:unknown}).note_attributes;
+ // The independently routed legacy storefront has no upload-first binding.
+ // Only acknowledge it after signature, store, and paid-state verification.
+ if(!Array.isArray(attrs)||!attrs.some(attr=>attr?.name==="_timeease_checkout_binding"))
+  return NextResponse.json({status:"IGNORED_LEGACY_ORDER",send:false},{headers:{"Cache-Control":"no-store"}});
  if(!acceptingProductionWork())return NextResponse.json({error:"NEW_WORK_FROZEN"},{status:503});
  const bindingSecret=process.env.TIMEEASE_CHECKOUT_BINDING_SECRET;
  if(!bindingSecret)return NextResponse.json({error:"CHECKOUT_BINDING_NOT_CONFIGURED"},{status:503});
