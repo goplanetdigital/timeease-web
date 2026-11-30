@@ -20,7 +20,7 @@ const fixtures = {
   failure: { id: '7e815348-157b-4010-bdef-217177143301', order: '900000002611292' },
 } as const;
 const shop = 'timeease-final-acceptance.example.invalid';
-const deadline = Date.parse('2026-11-29T18:00:00Z');
+const deadline = Date.parse('2026-11-30T16:00:00Z');
 const testWorkbook = Buffer.from(RESUME_XLSX_BASE64, 'base64');
 const workbookHash = createHash('sha256').update(testWorkbook).digest('hex');
 const reply = (status: number, data: Record<string, unknown>) => NextResponse.json(data, {
